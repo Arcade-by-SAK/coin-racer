@@ -238,7 +238,7 @@ tr.score-today td{color:#ff929b;font-weight:750;background:#3a2539}
      ...by Amanda Köhn
     </p>
     <p>
-     AMANDA EDITION · Version 15.1
+     AMANDA EDITION · Version 15.3
     </p>
     <p>
      3 Strecken · 3 Level · 2 Spieler · 1.000 Highscores
@@ -265,7 +265,7 @@ tr.score-today td{color:#ff929b;font-weight:750;background:#3a2539}
   </div>
   <main>
    <h1>
-    🏎️ COIN RACER 15.1
+    🏎️ COIN RACER 15.3
    </h1>
    <p style="margin:0 0 12px;color:#ffdb54;font-weight:700;letter-spacing:1px">
     ...by Amanda Köhn
@@ -765,6 +765,12 @@ tr.score-today td{color:#ff929b;font-weight:750;background:#3a2539}
      <button id="onlineRefresh">
       ↻ Online aktualisieren
      </button>
+     <div role="status" style="font-size:12px;color:#b9c7dd;line-height:1.5;text-align:left;max-width:100%;overflow-wrap:anywhere">
+      <div id="onlinePrevious">Weltweit vor Spielaufruf: noch unbekannt</div>
+      <div id="onlineGap" style="color:#ffdb54"></div>
+      <div id="onlineUpdated">Aktuelle Aktualisierung: –</div>
+      <div id="onlineActivityStatus"></div>
+     </div>
     </div>
     <p id="onlineStatus" role="status" style="font-size:13px">
      Online-Rangliste wird geladen …
@@ -1095,6 +1101,30 @@ function onlineHeaders(){return {'apikey':ONLINE_KEY,'Authorization':'Bearer '+O
 
 function onlineDate(value){const d=new Date(value);if(Number.isNaN(d.getTime()))return ['–','–'];return [new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',year:'numeric'}).format(d),new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d)]}
 
+// Weltweite Zeitstempel: Serverzeit, vorheriger Abruf bleibt pro Seitenaufruf sichtbar.
+const ACTIVITY_RPC=new URL('rpc/coin_racer_register_refresh',ONLINE_BASE).href;
+let activityFirst=true, activityQueue=Promise.resolve();
+function activityStamp(value){const [date,time]=onlineDate(value);return date+' – '+time;}
+function activityGap(ms){let n=Math.max(0,Math.floor(ms/1000));const days=Math.floor(n/86400);n%=86400;const hours=Math.floor(n/3600);n%=3600;const minutes=Math.floor(n/60);return days+' T, '+hours+' Std, '+minutes+' Min, '+(n%60)+' Sek';}
+function recordOnlineUpdated(){
+ const job=activityQueue.then(async()=>{
+  try{
+   const response=await fetch(ACTIVITY_RPC,{method:'POST',headers:{...onlineHeaders(),'Content-Type':'application/json'},body:'{}'});
+   if(!response.ok)throw Error('HTTP '+response.status);
+   const result=await response.json();const r=Array.isArray(result)?result[0]:result;
+   if(!r||!r.current_refresh||!Number.isFinite(Date.parse(r.current_refresh))||(r.previous_refresh!==null&&!Number.isFinite(Date.parse(r.previous_refresh))))throw Error('Ungültige Serverantwort');
+   if(activityFirst){
+    $('onlinePrevious').textContent='Weltweit vor erstem Abruf: '+(r.previous_refresh?activityStamp(r.previous_refresh):'Noch kein Eintrag');
+    $('onlineGap').textContent=r.previous_refresh?'Abstand beim ersten Abruf: '+activityGap(Date.parse(r.current_refresh)-Date.parse(r.previous_refresh)):'';
+    activityFirst=false;
+   }
+   $('onlineUpdated').textContent='Aktuelle Aktualisierung: '+activityStamp(r.current_refresh);
+   $('onlineActivityStatus').textContent='';
+  }catch(err){$('onlineActivityStatus').textContent='Weltweiter Zeitstempel nicht abrufbar: '+err.message;}
+ });
+ activityQueue=job.catch(()=>{});return job;
+}
+
 async function loadOnlineScores(){
  const request=++onlineRequest,t=$('onlineTrack').value,d=$('onlineDifficulty').value;
  const from=onlinePage*ONLINE_PAGE_SIZE,to=Math.min(999,from+ONLINE_PAGE_SIZE-1);
@@ -1110,6 +1140,7 @@ async function loadOnlineScores(){
   rows.forEach((r,i)=>{const tr=document.createElement('tr');const [date,time]=onlineDate(r.created_at);if(date===new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date()))tr.classList.add('score-today');for(const val of [from+i+1,r.initials,r.score,Number.isFinite(r.play_time_seconds)?timeText(r.play_time_seconds):'–',date,time]){const td=document.createElement('td');td.textContent=String(val);tr.append(td)}body.append(tr)});
   const pages=Math.max(1,Math.ceil(onlineTotal/ONLINE_PAGE_SIZE));$('onlinePageLabel').textContent='Seite '+(onlinePage+1)+' von '+pages+' · '+onlineTotal+' von maximal 1.000';$('onlinePrev').disabled=onlinePage===0;$('onlineNext').disabled=onlinePage>=pages-1;
   $('onlineStatus').textContent='Online verbunden ✓';
+  await recordOnlineUpdated();
  }catch(err){if(request!==onlineRequest)return;$('onlineStatus').textContent='Online-Rangliste nicht erreichbar: '+err.message+' – lokale Rangliste funktioniert weiterhin.';$('onlineNext').disabled=true}
  finally{if(request===onlineRequest)$('onlineRefresh').disabled=false}
 }
