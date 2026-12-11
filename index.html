@@ -4,7 +4,7 @@
   <meta charset="utf-8"/>
   <meta content="width=device-width,initial-scale=1" name="viewport"/>
   <title>
-   Coin Racer – Amanda Edition 4.1
+   Coin Racer – Köhn Edition 4.1
   </title>
   <style>
    :root{font-family:system-ui,Arial,sans-serif;color:#f5f7ff;background:#101522}
@@ -235,10 +235,10 @@ tr.score-today td{color:#ff929b;font-weight:750;background:#3a2539}
      COIN RACER
     </h2>
     <p style="font-weight:bold;color:#ffdb54">
-     ...by Amanda Köhn
+     ...by Köhn
     </p>
     <p>
-     AMANDA EDITION · Version 15.3
+     KÖHN EDITION · Version 15.4
     </p>
     <p>
      3 Strecken · 3 Level · 2 Spieler · 1.000 Highscores
@@ -258,17 +258,17 @@ tr.score-today td{color:#ff929b;font-weight:750;background:#3a2539}
  <h3>Geräte und technische Nutzung</h3>
  <p>Das Spiel wurde nicht auf allen Smartphones, Tablets, PCs und Browsern getestet. Es wird ohne Zusicherung einer jederzeit fehlerfreien Funktion bereitgestellt. Eine Haftung für Schäden wird nur im gesetzlich zulässigen Umfang ausgeschlossen; gesetzlich zwingende Haftungsansprüche bleiben unberührt.</p>
  <h3>Eigenständiges Schulprojekt / Ähnlichkeiten</h3>
- <p>Coin Racer ist ein individuell gestaltetes Schulprojekt von Amanda Köhn, entwickelt mit Unterstützung von KI-Werkzeugen. Es orientiert sich am allgemeinen Genre klassischer Arcade-Rennspiele. Ähnlichkeiten in Spielprinzipien bedeuten keine beabsichtigte Übernahme fremder geschützter Grafiken, Marken oder Programmdateien. Eine rechtliche Prüfung aller möglichen Ähnlichkeiten wurde nicht vorgenommen.</p>
+ <p>Coin Racer ist ein individuell gestaltetes Schulprojekt von Köhn, entwickelt mit Unterstützung von KI-Werkzeugen. Es orientiert sich am allgemeinen Genre klassischer Arcade-Rennspiele. Ähnlichkeiten in Spielprinzipien bedeuten keine beabsichtigte Übernahme fremder geschützter Grafiken, Marken oder Programmdateien. Eine rechtliche Prüfung aller möglichen Ähnlichkeiten wurde nicht vorgenommen.</p>
  <p><small>Diese Hinweise sind keine amtliche Altersfreigabe und ersetzen keine rechtliche Beratung.</small></p>
 </details>
    </div>
   </div>
   <main>
    <h1>
-    🏎️ COIN RACER 15.3
+    🏎️ COIN RACER 15.4
    </h1>
    <p style="margin:0 0 12px;color:#ffdb54;font-weight:700;letter-spacing:1px">
-    ...by Amanda Köhn
+    ...by Köhn
    </p>
    <p>
     Retro-Rennspiel · Münzen · Bonussterne · Hindernisse · Highscores
@@ -413,7 +413,7 @@ tr.score-today td{color:#ff929b;font-weight:750;background:#3a2539}
  <h3>Geräte und technische Nutzung</h3>
  <p>Das Spiel wurde nicht auf allen Smartphones, Tablets, PCs und Browsern getestet. Es wird ohne Zusicherung einer jederzeit fehlerfreien Funktion bereitgestellt. Eine Haftung für Schäden wird nur im gesetzlich zulässigen Umfang ausgeschlossen; gesetzlich zwingende Haftungsansprüche bleiben unberührt.</p>
  <h3>Eigenständiges Schulprojekt / Ähnlichkeiten</h3>
- <p>Coin Racer ist ein individuell gestaltetes Schulprojekt von Amanda Köhn, entwickelt mit Unterstützung von KI-Werkzeugen. Es orientiert sich am allgemeinen Genre klassischer Arcade-Rennspiele. Ähnlichkeiten in Spielprinzipien bedeuten keine beabsichtigte Übernahme fremder geschützter Grafiken, Marken oder Programmdateien. Eine rechtliche Prüfung aller möglichen Ähnlichkeiten wurde nicht vorgenommen.</p>
+ <p>Coin Racer ist ein individuell gestaltetes Schulprojekt von Köhn, entwickelt mit Unterstützung von KI-Werkzeugen. Es orientiert sich am allgemeinen Genre klassischer Arcade-Rennspiele. Ähnlichkeiten in Spielprinzipien bedeuten keine beabsichtigte Übernahme fremder geschützter Grafiken, Marken oder Programmdateien. Eine rechtliche Prüfung aller möglichen Ähnlichkeiten wurde nicht vorgenommen.</p>
  <p><small>Diese Hinweise sind keine amtliche Altersfreigabe und ersetzen keine rechtliche Beratung.</small></p>
 </details>
    </section>
@@ -1190,6 +1190,14 @@ async function showProvisionalRanks(){
   try{const rank=await fetchOnlineRank(pointsValue,track,level);if(epoch===rankEpoch)paintRank(i+1,rank,false,'Voraussichtlicher Rang · noch nicht gespeichert')}
   catch(e){if(epoch===rankEpoch)paintRank(i+1,null,false,'Online-Rang derzeit nicht verfügbar')}
  }));
+ // Status unter der Rennstrecke nach Abschluss der Rangabfrage aktualisieren.
+ if(epoch===rankEpoch && $('message').textContent==='🏁 Vorläufige Online-Platzierung wird ermittelt …'){
+  const results=points.map((_,i)=>{
+   const state=rankStates[i];
+   return (mode==='versus'?'Spieler '+(i+1)+': ':'')+(state && state.rank!==null?'Platz '+state.rank:'nicht verfügbar');
+  });
+  $('message').textContent='🏁 Vorläufige Online-Platzierung: '+results.join(' · ');
+ }
 }
 
 async function refreshRanksAfterSave(){
