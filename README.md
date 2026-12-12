@@ -1,2 +1,2 @@
 # coin-racer
-Coin Racer – by Amanda Köhn
+Coin Racer – by Köhn
