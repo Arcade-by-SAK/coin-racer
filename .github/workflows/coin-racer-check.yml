@@ -1,0 +1,121 @@
+name: Coin Racer - Funktionsprüfung
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '45 8 * * *'
+      timezone: Europe/Berlin
+
+permissions:
+  contents: read
+
+jobs:
+  pruefung:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Drei-Tage-Rhythmus prüfen
+        id: takt
+        run: |
+          python3 - <<'PY'
+          import os
+          from datetime import date, datetime
+          from zoneinfo import ZoneInfo
+          heute = datetime.now(ZoneInfo("Europe/Berlin")).date()
+          tage = (heute - date(2026, 12, 26)).days
+          manuell = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+          pruefen = manuell or tage % 3 == 0
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("pruefen=" + ("ja" if pruefen else "nein") + "\n")
+          PY
+
+      - name: Python vorbereiten
+        if: steps.takt.outputs.pruefen == 'ja'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Browser installieren
+        if: steps.takt.outputs.pruefen == 'ja'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Coin Racer live prüfen
+        if: steps.takt.outputs.pruefen == 'ja'
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import time
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from playwright.sync_api import sync_playwright, expect
+
+          def zeit():
+              return datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y - %H:%M:%S (%Z)")
+
+          bericht = ["# Coin Racer - Prüfbericht", "", "Prüfbeginn: " + zeit()]
+          fehler = None
+
+          try:
+              with sync_playwright() as p:
+                  browser = p.chromium.launch(headless=True)
+                  page = browser.new_page(locale="de-DE", timezone_id="Europe/Berlin")
+                  antwort = page.goto("https://arcade-by-sak.github.io/coin-racer/", wait_until="domcontentloaded", timeout=60000)
+                  assert antwort and antwort.ok, "Spielseite nicht erreichbar"
+
+                  start = page.locator("#enterArcade")
+                  if start.is_visible():
+                      start.click()
+
+                  panel = page.locator("#onlinePanel")
+                  button = page.locator("#onlineRefresh")
+                  uhr = panel.get_by_text("Aktuelle Aktualisierung:", exact=False)
+                  muster = re.compile(r"Aktuelle Aktualisierung:\s*\d{2}\.\d{2}\.\d{4}\s*[–-]\s*\d{2}:\d{2}:\d{2}")
+
+                  expect(button).to_be_enabled(timeout=30000)
+                  expect(uhr).to_have_text(muster, timeout=30000)
+                  davor = uhr.inner_text()
+
+                  bericht.append("- 🟢 Spielseite erreichbar")
+                  bericht.append("- Vor Klick: " + davor)
+
+                  time.sleep(1.2)
+                  button.click()
+
+                  expect(button).to_be_enabled(timeout=30000)
+                  expect(uhr).not_to_have_text(davor, timeout=30000)
+                  expect(uhr).to_have_text(muster, timeout=30000)
+                  expect(panel).to_contain_text("Online verbunden ✓", timeout=30000)
+
+                  danach = uhr.inner_text()
+                  bericht.append("- 🟢 Aktualisierungsbutton funktioniert")
+                  bericht.append("- 🟢 Online verbunden ✓")
+                  bericht.append("- Nach Klick: " + danach)
+                  bericht.append("- Strecke: " + page.locator("#onlineTrack option:checked").inner_text())
+                  bericht.append("- Level: " + page.locator("#onlineDifficulty option:checked").inner_text())
+
+                  text = panel.inner_text()
+                  for zeile in text.splitlines():
+                      if zeile.startswith(("Weltweit vor", "Abstand beim", "Seite ")):
+                          bericht.append("- " + zeile)
+
+                  browser.close()
+
+          except Exception as exc:
+              fehler = str(exc)
+              bericht.append("- 🔴 Prüfung fehlgeschlagen: " + fehler)
+
+          finally:
+              bericht.append("- Prüfende: " + zeit())
+              bericht.append("- Keine Highscores erstellt oder gelöscht.")
+              ergebnis = "\n".join(bericht)
+              print(ergebnis)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                  f.write(ergebnis + "\n")
+
+          if fehler:
+              raise SystemExit(1)
+          PY
