@@ -3,11 +3,16 @@ name: Coin Racer - Funktionsprüfung
 on:
   workflow_dispatch:
   schedule:
-    - cron: '45 8 * * *'
+    - cron: '45 0,4,8,12,16,20 * * *'
       timezone: Europe/Berlin
 
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: coin-racer-monitoring
+  cancel-in-progress: false
 
 jobs:
   pruefung:
@@ -15,19 +20,62 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - name: Drei-Tage-Rhythmus prüfen
+      - name: Drei-Tage-Rhythmus und bisherige Prüfungen kontrollieren
         id: takt
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
           import os
-          from datetime import date, datetime
+          import json
+          import urllib.request
+          import urllib.parse
+          from datetime import date, datetime, time, timedelta, timezone
           from zoneinfo import ZoneInfo
-          heute = datetime.now(ZoneInfo("Europe/Berlin")).date()
-          tage = (heute - date(2026, 12, 26)).days
+
+          zone = ZoneInfo("Europe/Berlin")
+          heute = datetime.now(zone).date()
+          anker = date(2026, 12, 26)
+          zyklus = heute - timedelta(days=(heute - anker).days % 3)
+          beginn = datetime.combine(zyklus, time.min, tzinfo=zone).astimezone(timezone.utc)
           manuell = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
-          pruefen = manuell or tage % 3 == 0
+          pruefen = True
+
+          def api(pfad):
+              url = os.environ["GITHUB_API_URL"] + "/repos/" + os.environ["GITHUB_REPOSITORY"] + "/" + pfad
+              request = urllib.request.Request(url, headers={
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "Coin-Racer-Monitoring"
+              })
+              with urllib.request.urlopen(request, timeout=30) as antwort:
+                  return json.load(antwort)
+
+          if not manuell:
+              parameter = urllib.parse.urlencode({
+                  "event": "schedule",
+                  "status": "success",
+                  "created": ">=" + beginn.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "per_page": 100
+              })
+
+              laeufe = api("actions/workflows/coin-racer-check.yml/runs?" + parameter)
+
+              for lauf in laeufe["workflow_runs"]:
+                  jobs = api("actions/runs/" + str(lauf["id"]) + "/jobs")
+                  for job in jobs["jobs"]:
+                      for schritt in job.get("steps", []):
+                          if schritt["name"] == "Coin Racer live prüfen" and schritt["conclusion"] == "success":
+                              pruefen = False
+
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write("pruefen=" + ("ja" if pruefen else "nein") + "\n")
+
+          if not pruefen:
+              meldung = "Prüfung bereits erfolgreich abgeschlossen. Keine erneute Highscore-Abfrage erforderlich."
+              print(meldung)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                  f.write(meldung + "\n")
           PY
 
       - name: Python vorbereiten
